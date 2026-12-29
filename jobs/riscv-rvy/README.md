@@ -8,17 +8,18 @@ Use the paths below as the Jenkins script paths.
 | --- | --- | --- | --- |
 | `llvm-rvy` | `jobs/riscv-rvy/llvm-rvy.groovy` | Pinned LLVM revision | Ubuntu 24.04 RVY toolchain, `rvy-sdk.tar.xz` |
 | `cheribsd-rvy` | `jobs/riscv-rvy/cheribsd-rvy.groovy` | Exact `LLVM_BUILD` | CheriBSD kernel, OpenSBI, SDK and sysroot |
-| `spec-rvy` | `jobs/riscv-rvy/spec-rvy.groovy` | Exact `CHERIBSD_BUILD`, licensed `SPEC2006_ISO_URL`, and `SPEC_BENCHMARK` | Purecap `spec2006-rvy.tar.xz` for the selected benchmark |
+| `spec-rvy` | `jobs/riscv-rvy/spec-rvy.groovy` | Exact `CHERIBSD_BUILD`, licensed `SPEC2006_ISO_URL`, and optional `SPEC_EXCLUDE` | Purecap `spec2006-rvy.tar.xz` for the selected benchmarks |
 
 Build LLVM first, then use that build number for CheriBSD. SPEC reuses the
 compiler and sysroot archived together by the selected CheriBSD build. Download
 the archives directly from each job's build page under **Build Artifacts**.
 Extract the SDK to obtain `rvy-sdk/bin/clang`.
 
-SPEC builds the test workload with stat counters, defaulting to
-`462.libquantum`. The single-benchmark default follows the earlier FPGA trial.
-The full-suite build hit a compile error in `483.xalancbmk`. The licensed ISO
-is used as a build input and is never archived.
+SPEC builds the pinned cheribuild integer benchmark set for the test workload
+with stat counters. In **Build with Parameters**, `SPEC_EXCLUDE` defaults to
+`483.xalancbmk` because the previous RVY suite build failed to compile it.
+Enter a comma-separated list to skip additional benchmarks, or clear the field
+to retry Xalanc. The licensed ISO is used as a build input and is never archived.
 
 The existing `cheribsd-gfe-run-fpga-rvy` job takes its bitstream from the GFE
 synthesis Pipeline. Its boot-only path can consume the same kernel and firmware

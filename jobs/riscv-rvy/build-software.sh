@@ -71,20 +71,43 @@ PY
         tar -C out -xf inputs/rvy-sysroot.tar.xz
 
         [[ ${SPEC2006_ISO_URL:-} == https://* ]]
-        [[ ${SPEC_BENCHMARK:-} =~ ^[0-9]{3}[.][a-z0-9]+$ ]]
+        # The pinned cheribuild working set. Keep Xalanc selectable for retesting.
+        candidates=(401.bzip2 445.gobmk 456.hmmer 458.sjeng 462.libquantum 464.h264ref 471.omnetpp 473.astar 483.xalancbmk)
+        exclusions="${SPEC_EXCLUDE-483.xalancbmk}"
+        IFS=, read -r -a skipped <<< "${exclusions//[[:space:]]/}"
+        for name in ${skipped[@]+"${skipped[@]}"}; do
+            if [[ " ${candidates[*]} " != *" $name "* ]]; then
+                echo "Unknown SPEC exclusion: $name" >&2
+                exit 1
+            fi
+        done
+        benchmarks=()
+        for name in "${candidates[@]}"; do
+            if [[ " ${skipped[*]-} " != *" $name "* ]]; then
+                benchmarks+=("$name")
+            fi
+        done
+        if [[ -z ${benchmarks[*]-} ]]; then
+            echo 'SPEC_EXCLUDE removes all benchmarks' >&2
+            exit 1
+        fi
+        printf 'Building SPEC benchmarks: %s\n' "${benchmarks[*]}"
         curl --fail --silent --show-error --proto '=https' --output spec2006.iso -- "$SPEC2006_ISO_URL"
         spec_build=("${build[@]}" --no-include-toolchain-dependencies spec2006-riscv64y-purecap
             "${rootfs_option[@]}" --spec2006/iso-path "$PWD/spec2006.iso" --spec2006/workload test
             --spec2006-riscv64y-purecap/install-directory "$PWD/spec2006-rvy" --with-libstatcounters)
-        # The pinned test suite configures all targets. Select the requested benchmark at build time.
+        # The pinned test suite configures all targets. Pass only the selected targets to CMake.
         "${spec_build[@]}" --skip-build --skip-install
-        cmake --build build/spec2006-riscv64y-purecap-build --target "$SPEC_BENCHMARK" --parallel
+        cmake --build build/spec2006-riscv64y-purecap-build --target "${benchmarks[@]}" --parallel
         "${spec_build[@]}" --skip-build
-        tar -C spec2006-rvy -cJf rvy-artifacts/spec2006-rvy.tar.xz "$SPEC_BENCHMARK"
+        tar -C spec2006-rvy -cJf rvy-artifacts/spec2006-rvy.tar.xz "${benchmarks[@]}"
         (cd rvy-artifacts && sha256sum spec2006-rvy.tar.xz > spec2006.sha256)
         cp inputs/boot.sha256 rvy-artifacts/spec-boot.sha256
         cp inputs/revisions.txt rvy-artifacts/spec-revisions.txt
-        printf 'cheribsd-rvy #%s\nbenchmark %s\n' "$CHERIBSD_BUILD" "$SPEC_BENCHMARK" > rvy-artifacts/spec-build.txt
+        {
+            printf 'cheribsd-rvy #%s\n' "$CHERIBSD_BUILD"
+            printf 'benchmark %s\n' "${benchmarks[@]}"
+        } > rvy-artifacts/spec-build.txt
         ;;
     *)
         echo "Unknown RVY software build mode: $mode" >&2

@@ -4,12 +4,13 @@ properties([
     parameters([
         string(name: 'CHERIBSD_BUILD', defaultValue: '', trim: true, description: 'Exact cheribsd-rvy build number'),
         string(name: 'SPEC2006_ISO_URL', defaultValue: '', trim: true, description: 'HTTPS URL for the licensed SPEC CPU2006 ISO'),
-        string(name: 'SPEC_BENCHMARK', defaultValue: '462.libquantum', trim: true,
-               description: 'One SPEC CPU2006 benchmark, for example 462.libquantum')
+        string(name: 'SPEC_EXCLUDE', defaultValue: '483.xalancbmk', trim: true,
+               description: 'Comma-separated benchmark names to skip. Clear to retry 483.xalancbmk.')
     ])
 ])
 
 if (!params.CHERIBSD_BUILD) {
+    currentBuild.result = 'NOT_BUILT'
     echo 'Select a CheriBSD build number to build the SPEC bundle.'
     return
 }
@@ -19,10 +20,6 @@ if (!(params.CHERIBSD_BUILD ==~ /[1-9][0-9]*/)) {
 if (!params.SPEC2006_ISO_URL?.startsWith('https://')) {
     error('An HTTPS SPEC CPU2006 ISO URL is required')
 }
-if (!(params.SPEC_BENCHMARK ==~ /[0-9]{3}[.][a-z0-9]+/)) {
-    error('Select one SPEC benchmark, for example 462.libquantum')
-}
-
 node('noble && !vcu118 && !genesys2') {
     deleteDir()
     try {

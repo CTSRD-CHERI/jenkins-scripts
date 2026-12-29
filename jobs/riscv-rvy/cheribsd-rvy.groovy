@@ -7,6 +7,7 @@ properties([
 ])
 
 if (!params.LLVM_BUILD) {
+    currentBuild.result = 'NOT_BUILT'
     echo 'Select an LLVM build number to build CheriBSD and OpenSBI.'
     return
 }
