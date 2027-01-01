@@ -24,7 +24,7 @@ node('noble && !vcu118 && !genesys2') {
                           filter: 'rvy-artifacts/rvy-sdk.tar.xz,rvy-artifacts/llvm-revisions.txt',
                           target: 'inputs', flatten: true, fingerprintArtifacts: true
         }
-        stage('Build RVY CheriBSD and GFE OpenSBI') {
+        stage('Build RVY CheriBSD and OpenSBI') {
             sh 'bash jobs/riscv-rvy/build-software.sh cheribsd'
         }
         archiveArtifacts artifacts: 'rvy-artifacts/*', fingerprint: true

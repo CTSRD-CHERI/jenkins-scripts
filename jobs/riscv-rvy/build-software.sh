@@ -25,6 +25,18 @@ case "$mode" in
         grep -Fx "cheribuild $cheribuild_revision" inputs/llvm-revisions.txt
         grep -Fx "LLVM $llvm_revision" inputs/llvm-revisions.txt
         tar -C out -xf inputs/rvy-sdk.tar.xz
+        "${build[@]}" -d --no-include-toolchain-dependencies cheribsd-mfs-root-kernel-riscv64y-purecap \
+            "${rootfs_option[@]}" --cheribsd/git-revision "$cheribsd_revision" \
+            --cheribsd-mfs-root-kernel-riscv64y-purecap/kernel-config RVY-PURECAP-PRIME-NODEBUG
+
+        opensbi_target=rvy-opensbi-baremetal-riscv64y-purecap
+        opensbi_build=("${build[@]}" "$opensbi_target" --skip-install
+            --cheri-alliance-opensbi/git-revision "$opensbi_revision")
+        cva6_build_dir="$PWD/build/opensbi-cva6"
+        toooba_build_dir="$PWD/build/opensbi-toooba"
+        "${opensbi_build[@]}" --"$opensbi_target/build-directory" "$cva6_build_dir" \
+            --rvy-opensbi/fw-jump-addr 0x80200000
+
         # The pinned cheribuild RVY target uses the right compiler and ABI but
         # inherits the generic firmware address. Link this firmware for GFE.
         python3 - <<'PY'
@@ -42,26 +54,29 @@ rvy = rvy.replace(anchor, '    def setup(self):\n        super().setup()\n      
 path.write_text(before + sep + rvy)
 PY
 
-        "${build[@]}" -d --no-include-toolchain-dependencies cheribsd-mfs-root-kernel-riscv64y-purecap \
-            "${rootfs_option[@]}" --cheribsd/git-revision "$cheribsd_revision" \
-            --cheribsd-mfs-root-kernel-riscv64y-purecap/kernel-config RVY-PURECAP-PRIME-NODEBUG
-        "${build[@]}" rvy-opensbi-baremetal-riscv64y-purecap \
-            --cheri-alliance-opensbi/git-revision "$opensbi_revision" \
+        # Apply the historical counter map after building the generic CVA6 image.
+        git -C src/cheri-alliance-opensbi apply "$PWD/jobs/riscv-rvy/toooba-opensbi-hpm.patch"
+        "${opensbi_build[@]}" --skip-update --"$opensbi_target/build-directory" "$toooba_build_dir" \
             --rvy-opensbi/fw-jump-addr 0xC0200000
 
         kernels=(out/kernel-*.RVY-PURECAP-PRIME-NODEBUG)
         test "${#kernels[@]}" -eq 1
         cp "${kernels[0]}" rvy-artifacts/kernel.elf
-        mapfile -t firmware < <(find out -type f -name fw_jump.elf)
-        test "${#firmware[@]}" -eq 1
-        cp "${firmware[0]}" rvy-artifacts/fw_jump.elf
+        cp "$toooba_build_dir/platform/generic/firmware/fw_jump.elf" rvy-artifacts/fw_jump.elf
+        cp "$cva6_build_dir/platform/generic/firmware/fw_jump.elf" rvy-artifacts/fw_jump-cva6.elf
+        readelf="$PWD/out/rvy-sdk/bin/llvm-readelf"
+        [[ $("$readelf" -h rvy-artifacts/fw_jump.elf | awk '/Entry point address:/ {print tolower($NF)}') == 0xc0000000 ]]
+        [[ $("$readelf" -h rvy-artifacts/fw_jump-cva6.elf | awk '/Entry point address:/ {print tolower($NF)}') == 0x80000000 ]]
         cp inputs/rvy-sdk.tar.xz rvy-artifacts/
         tar -C out -cJf rvy-artifacts/rvy-sysroot.tar.xz \
             rootfs-rvy/lib rootfs-rvy/usr/include rootfs-rvy/usr/lib rootfs-rvy/usr/libdata
         printf 'cheribuild %s\nLLVM %s\nCheriBSD %s\nOpenSBI %s\n' \
             "$cheribuild_revision" "$llvm_revision" "$cheribsd_revision" "$opensbi_revision" > rvy-artifacts/revisions.txt
         printf 'LLVM build %s\n' "$LLVM_BUILD" >> rvy-artifacts/revisions.txt
-        (cd rvy-artifacts && sha256sum kernel.elf fw_jump.elf > boot.sha256)
+        (cd rvy-artifacts
+            sha256sum kernel.elf fw_jump.elf > boot.sha256
+            sha256sum fw_jump.elf fw_jump-cva6.elf > opensbi.sha256
+        )
         ;;
     spec)
         grep -Fx "cheribuild $cheribuild_revision" inputs/revisions.txt
