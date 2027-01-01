@@ -1,0 +1,92 @@
+--- a/lib/sbi/sbi_init.c
++++ b/lib/sbi/sbi_init.c
+@@ -203,6 +203,80 @@
+ 	sbi_hart_delegation_dump(scratch, "Boot HART ", "           ");
+ }
+
++/*
++ * Static libstatcounters event map from the Zcheri OpenSBI commit
++ * 0ae88195d389 ("Add setup code for Toooba's hpms for libstatcounters from bbl").
++ */
++static void toooba_hpm_init(void)
++{
++	const unsigned long hpm_mask = 0xfffffff8UL;
++
++	sbi_printf("Setting up HPM counters...\n");
++	csr_set(CSR_MCOUNTINHIBIT, hpm_mask);
++
++#define TOOOBA_HPM_EVENT(counter, event) csr_write(CSR_MHPMEVENT##counter, event)
++	TOOOBA_HPM_EVENT(3, 0x01); /* REDIRECT */
++	TOOOBA_HPM_EVENT(4, 0x03); /* BRANCH */
++	TOOOBA_HPM_EVENT(5, 0x04); /* JAL */
++	TOOOBA_HPM_EVENT(6, 0x05); /* JALR */
++	TOOOBA_HPM_EVENT(7, 0x02); /* TRAP */
++	TOOOBA_HPM_EVENT(8, 0x10); /* LOAD_WAIT */
++	TOOOBA_HPM_EVENT(9, 0x1a); /* CAP_LOAD */
++	TOOOBA_HPM_EVENT(10, 0x1b); /* CAP_STORE */
++	TOOOBA_HPM_EVENT(11, 0x2a); /* ITLB_MISS */
++	TOOOBA_HPM_EVENT(12, 0x20); /* ICACHE_LOAD */
++	TOOOBA_HPM_EVENT(13, 0x21); /* ICACHE_LOAD_MISS */
++	TOOOBA_HPM_EVENT(14, 0x22); /* ICACHE_LOAD_MISS_WAIT */
++	TOOOBA_HPM_EVENT(15, 0x39); /* DTLB_ACCESS */
++	TOOOBA_HPM_EVENT(16, 0x3a); /* DTLB_MISS */
++	TOOOBA_HPM_EVENT(17, 0x3b); /* DTLB_MISS_WAIT */
++	TOOOBA_HPM_EVENT(18, 0x30); /* DCACHE_LOAD */
++	TOOOBA_HPM_EVENT(19, 0x31); /* DCACHE_LOAD_MISS */
++	TOOOBA_HPM_EVENT(20, 0x32); /* DCACHE_LOAD_MISS_WAIT */
++	TOOOBA_HPM_EVENT(21, 0x33); /* DCACHE_STORE */
++	TOOOBA_HPM_EVENT(22, 0x34); /* DCACHE_STORE_MISS */
++	TOOOBA_HPM_EVENT(23, 0x61); /* LLCACHE_FILL */
++	TOOOBA_HPM_EVENT(24, 0x62); /* LLCACHE_FILL_WAIT */
++	TOOOBA_HPM_EVENT(25, 0x42); /* TAGCACHE_LOAD */
++	TOOOBA_HPM_EVENT(26, 0x43); /* TAGCACHE_LOAD_MISS */
++	TOOOBA_HPM_EVENT(27, 0x64); /* LLCACHE_EVICT */
++	TOOOBA_HPM_EVENT(28, 0x41); /* TAGCACHE_STORE_MISS */
++	TOOOBA_HPM_EVENT(29, 0x44); /* TAGCACHE_EVICT */
++#undef TOOOBA_HPM_EVENT
++
++	csr_write(CSR_MHPMCOUNTER3, 0);
++	csr_write(CSR_MHPMCOUNTER4, 0);
++	csr_write(CSR_MHPMCOUNTER5, 0);
++	csr_write(CSR_MHPMCOUNTER6, 0);
++	csr_write(CSR_MHPMCOUNTER7, 0);
++	csr_write(CSR_MHPMCOUNTER8, 0);
++	csr_write(CSR_MHPMCOUNTER9, 0);
++	csr_write(CSR_MHPMCOUNTER10, 0);
++	csr_write(CSR_MHPMCOUNTER11, 0);
++	csr_write(CSR_MHPMCOUNTER12, 0);
++	csr_write(CSR_MHPMCOUNTER13, 0);
++	csr_write(CSR_MHPMCOUNTER14, 0);
++	csr_write(CSR_MHPMCOUNTER15, 0);
++	csr_write(CSR_MHPMCOUNTER16, 0);
++	csr_write(CSR_MHPMCOUNTER17, 0);
++	csr_write(CSR_MHPMCOUNTER18, 0);
++	csr_write(CSR_MHPMCOUNTER19, 0);
++	csr_write(CSR_MHPMCOUNTER20, 0);
++	csr_write(CSR_MHPMCOUNTER21, 0);
++	csr_write(CSR_MHPMCOUNTER22, 0);
++	csr_write(CSR_MHPMCOUNTER23, 0);
++	csr_write(CSR_MHPMCOUNTER24, 0);
++	csr_write(CSR_MHPMCOUNTER25, 0);
++	csr_write(CSR_MHPMCOUNTER26, 0);
++	csr_write(CSR_MHPMCOUNTER27, 0);
++	csr_write(CSR_MHPMCOUNTER28, 0);
++	csr_write(CSR_MHPMCOUNTER29, 0);
++
++	csr_set(CSR_MCOUNTEREN, hpm_mask);
++	csr_clear(CSR_MCOUNTINHIBIT, hpm_mask);
++	sbi_printf("Done\n");
++}
++
+ static unsigned long coldboot_done;
+
+ static void wait_for_coldboot(struct sbi_scratch *scratch)
+@@ -375,6 +449,8 @@
+ 	sbi_boot_print_domains(scratch);
+
+ 	sbi_boot_print_hart(scratch, hartid);
++
++	toooba_hpm_init();
+
+ 	run_all_tests();
+
